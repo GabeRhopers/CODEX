@@ -37,12 +37,17 @@ export class FileInputOverlay {
     private readonly scene: Phaser.Scene,
     private readonly rect: GameRect,
     accept: string,
-    onFile: (file: File) => void,
+    // `all` is every file picked, for an input opened with `multiple` — the
+    // Skin Creator's Sprite Studio import takes a sheet's PNG and its JSON in
+    // one pick. Single-file callers keep using the first argument only.
+    onFile: (file: File, all: File[]) => void,
     onHoverChange: (hovering: boolean) => void,
+    multiple = false,
   ) {
     this.input = document.createElement("input");
     this.input.type = "file";
     this.input.accept = accept;
+    this.input.multiple = multiple;
     this.input.style.position = "fixed";
     this.input.style.opacity = "0";
     this.input.style.cursor = "pointer";
@@ -50,9 +55,9 @@ export class FileInputOverlay {
     this.input.style.zIndex = "1000";
 
     this.input.addEventListener("change", () => {
-      const file = this.input.files?.[0];
+      const all = Array.from(this.input.files ?? []);
       this.input.value = ""; // so picking the same file again still fires 'change'
-      if (file) onFile(file);
+      if (all[0]) onFile(all[0], all);
     });
     this.input.addEventListener("mouseenter", () => onHoverChange(true));
     this.input.addEventListener("mouseleave", () => onHoverChange(false));
