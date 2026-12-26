@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { GAME_WIDTH } from "../config/gameConfig";
 import { GameRect } from "../editor/domOverlay";
 import { AssetPickerItem, AssetPickerMenu } from "../editor/AssetPickerMenu";
+import { FileInputOverlay } from "../editor/FileInputOverlay";
 import { Brush, isSkinnable, PALETTE, UP_BASKET_TINT_COLOR } from "../editor/Palette";
 import { CustomEntityDef, isCustomEntityId, makeCustomEntityId, newCustomEntityDef, validationError } from "../entities/customEntity";
 import { removeCustomEntity, saveCustomEntity } from "../entities/customEntityStorage";
@@ -46,6 +47,8 @@ import { DEFAULT_PIXEL_PALETTE_ID, findPalette, PALETTE_SWATCH_NAME, PIXEL_PALET
 import { shadeRamp } from "../skins/colorShades";
 import { addCustomColor, CUSTOM_PALETTE_ID, loadCustomColors, saveCustomColors } from "../skins/customPalette";
 import { resolveSkinThumbnails } from "../skins/skinLoader";
+import { planStudioImport, studioImportSummary, studioScaleDown } from "../skins/studioSheet";
+import { readSheet } from "../vendor/spriteStudioSheet.js";
 import { copySkinName, defaultSkinName, displaySkinName, sanitizeSkinName } from "../skins/skinNames";
 import { paletteThumbnail } from "./skin/paletteThumbnail";
 import { listPixelSkins, loadCustomSkins, removeCustomSkin, savePixelSkin, setActiveSkin } from "../skins/skinStorage";
@@ -268,6 +271,9 @@ export class SkinEditorScene extends Phaser.Scene {
   private referenceDataUrl: string | null = null;
   private referencePicker?: AssetPickerMenu;
   private referenceSources: ReferenceSource[] = [];
+  /** The real <input type=file> over the "Sprite Studio" button — a DOM
+   * element, so rebuild() has to remove it explicitly like the other overlays. */
+  private studioInput?: FileInputOverlay;
   /** The palette chip above the swatches. A second AssetPickerMenu on one
    * screen, so the two have to know about each other — see buildPalettePicker
    * for why, and rebuild() for the teardown neither can skip. */
@@ -384,6 +390,8 @@ export class SkinEditorScene extends Phaser.Scene {
     // is what actually unhooks them.
     this.referencePicker?.destroy();
     this.referencePicker = undefined;
+    this.studioInput?.destroy();
+    this.studioInput = undefined;
     this.palettePicker?.destroy();
     this.palettePicker = undefined;
     this.posePicker?.destroy();
@@ -1823,7 +1831,83 @@ export class SkinEditorScene extends Phaser.Scene {
     // palette switch.
     void this.refreshReferenceItems();
 
-    this.makeSmallButton(x, y + 32, "Trace in", () => void this.traceReferenceIn(target));
+    const traceButton = this.makeSmallButton(x, y + 32, "Trace in", () => void this.traceReferenceIn(target));
+
+    // Bringing in a whole drawing from Sprite Studio sits beside Trace in
+    // because it does the same kind of thing — fills the canvas from outside,
+    // still to be saved — only for every frame at once. On the same row, and
+    // meant to stay inside the rail's REFERENCE_WIDTH, so the rail gains no
+    // row. The click itself lands on the file input laid over the
+    // button (FileInputOverlay), which is what lets a phone or iPad open its
+    // file picker; the Text's own handler is a no-op for that reason.
+    const studioX = x + traceButton.width + 8;
+    const studioButton = this.makeSmallButton(studioX, y + 32, "Sprite Studio", () => undefined);
+    this.studioInput = new FileInputOverlay(
+      this,
+      { x: studioX, y: y + 32 - studioButton.height / 2, width: studioButton.width, height: studioButton.height },
+      ".png,.json,image/png,application/json",
+      (_first, files) => void this.importFromStudio(files),
+      (hovering) => studioButton.setStyle({ backgroundColor: hovering ? BUTTON_HOVER_COLOR : BUTTON_COLOR }),
+      true,
+    );
+  }
+
+  /**
+   * Fills this skin's frames from a Sprite Studio export: its sheet PNG and
+   * frames JSON, picked together. Where each frame goes is decided by
+   * planStudioImport (unit-tested); this only reads the files, cuts the
+   * frames out and hands them to the canvas.
+   *
+   * Like Trace in, it changes the canvas and nothing else — no save happens
+   * here, and the status line says a Save is still needed. That keeps the
+   * one path that writes to Drive (onSave) the only one, with its failure
+   * handling, instead of adding a second.
+   */
+  private async importFromStudio(files: readonly File[]): Promise<void> {
+    const target = this.target;
+    if (!target || !this.pixelCanvas) return;
+    const jsonFile = files.find((file) => /\.json$/i.test(file.name) || file.type === "application/json");
+    const pngFile = files.find((file) => /\.png$/i.test(file.name) || file.type === "image/png");
+    if (!jsonFile || !pngFile) {
+      this.statusText?.setText("Pick both files Sprite Studio exported: the .png and the .json").setColor("#ffeb3b");
+      return;
+    }
+    const build = this.buildId;
+    try {
+      const sheet = readSheet(await jsonFile.text());
+      const image = await createImageBitmap(pngFile);
+      const gridSize = gridSizeFor(target.brush.id);
+      const plan = planStudioImport(sheet, framePlanFor(target.brush.id), SINGLE_FRAME);
+      const imported: Record<string, (string | null)[]> = {};
+      for (const { slot, rect } of plan.slots) {
+        // Shrunk by the export's pixel size with smoothing off first, so a 3x
+        // export comes back as its own pixels — see studioScaleDown.
+        const factor = studioScaleDown(rect, gridSize);
+        const frame = document.createElement("canvas");
+        frame.width = rect.w / factor;
+        frame.height = rect.h / factor;
+        const ctx = frame.getContext("2d");
+        if (!ctx) throw new Error("2D canvas context unavailable");
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(image, rect.x, rect.y, rect.w, rect.h, 0, 0, frame.width, frame.height);
+        imported[slot] = await cellsFromImageFitted(frame.toDataURL("image/png"), gridSize);
+      }
+      image.close();
+      // The screen may have moved on while the files were read — the same
+      // staleness guard refreshReferenceItems uses.
+      if (build !== this.buildId || this.mode !== "canvas" || this.target?.brush.id !== target.brush.id) return;
+      if (plan.slots.length > 0) {
+        const current = this.captureActiveFrame();
+        this.target = { ...current, frameCells: { ...current.frameCells, ...imported } };
+        this.goTo("canvas");
+      }
+      this.statusText?.setText(studioImportSummary(plan)).setColor(plan.slots.length > 0 ? "#4ade80" : "#ffeb3b");
+    } catch (err) {
+      console.error("Couldn't bring in that Sprite Studio sheet:", err);
+      // readSheet's messages are written for people ("That file has no
+      // frames..."), so they are shown as they are.
+      this.statusText?.setText(err instanceof Error ? err.message : "Couldn't read that sheet").setColor("#ff6666");
+    }
   }
 
   private setReferenceLabel(): void {
