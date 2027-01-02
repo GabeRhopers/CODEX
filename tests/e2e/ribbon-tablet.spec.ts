@@ -160,8 +160,13 @@ test.describe("commands", () => {
 
   test("leaving the editor takes the ribbon away", async ({ page }) => {
     await openRibbonEditor(page);
-    await page.evaluate(() => window.__debugGame!.scene.start("Menu"));
-    await page.waitForFunction(() => window.__debugGame!.scene.isActive("Menu"));
+    // Through the ribbon's own Menu button, which is the editor's leaveToMenu:
+    // it starts Menu from the Editor's scene plugin, and that is what shuts
+    // the Editor down. (The game-level scene.start used here first only
+    // started Menu alongside a still-running Editor.)
+    await page.getByRole("tab", { name: "File" }).tap();
+    await page.locator('[data-cmd="menu"]').tap();
+    await page.waitForFunction(() => window.__debugGame!.scene.isActive("Menu") && !window.__debugGame!.scene.isActive("Editor"));
     await expect(page.locator("#ribbon-host")).toHaveCount(0);
     expect(await page.evaluate(() => document.body.classList.contains("has-ribbon"))).toBe(false);
   });
