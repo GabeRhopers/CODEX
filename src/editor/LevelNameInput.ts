@@ -110,6 +110,13 @@ export class LevelNameInput {
     scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.destroy());
   }
 
+  /** Shows a name that was changed somewhere else (the HTML ribbon's name
+   * field) without calling onChange back, since the change already happened. */
+  setValue(value: string): void {
+    this.committedValue = value.trim() || this.fallback;
+    this.input.value = this.committedValue;
+  }
+
   private commit(): void {
     const value = this.input.value.trim() || this.fallback;
     this.input.value = value;

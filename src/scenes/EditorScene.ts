@@ -1,4 +1,7 @@
 import Phaser from "phaser";
+import { features } from "../config/features";
+import { EditorRibbon, RibbonHost } from "../ribbon/EditorRibbon";
+import { deviceStore } from "../drive/device";
 import { GAME_WIDTH, GRID_ORIGIN_X, GRID_ORIGIN_Y, GRID_ROWS, RIGHT_PANEL_WIDTH, TILE_SIZE } from "../config/gameConfig";
 import { AssetPickerItem } from "../editor/AssetPickerMenu";
 import { AddEntityCommand } from "../editor/commands/AddEntityCommand";
@@ -114,6 +117,9 @@ export class EditorScene extends Phaser.Scene {
   private painter!: TilePainter;
   private entityPlacer!: EntityPlacer;
   private ui!: EditorUI;
+  // The HTML ribbon above the canvas (src/ribbon/), present only while the
+  // `ribbon` feature switch is on; the canvas controls stay either way.
+  private ribbon?: EditorRibbon;
   private highlight!: Phaser.GameObjects.Image;
   private currentBrush: Brush = PALETTE[0];
   private isPointerDown = false;
@@ -300,6 +306,7 @@ export class EditorScene extends Phaser.Scene {
       },
     );
     this.ui.setAreaState({ sub: !!this.level.subArea, up: !!this.level.upArea }, this.currentAreaKey);
+    if (features().ribbon) this.mountRibbon();
     this.resolveAreaLabels(this.level, this.backgroundId);
 
     if (this.initialLevel) this.rebuildVisualsFromLevel();
@@ -431,6 +438,85 @@ export class EditorScene extends Phaser.Scene {
     // Door brush. Done here rather than in the EditorUI constructor because a
     // restored draft (above) can change the answer after the UI was built.
     if (this.level.isRoom) this.ui.setRoomMode(true);
+  }
+
+  /**
+   * Builds the ribbon on the same methods the canvas controls call, so a
+   * command pressed in either place does the same thing.
+   */
+  private mountRibbon(): void {
+    const host: RibbonHost = {
+      save: () => void this.saveLevel(),
+      undo: () => this.undo(),
+      redo: () => this.redo(),
+      testPlay: () => this.testPlay(),
+      backToMenu: () => void this.leaveToMenu(),
+      clearLevel: () => this.clearLevel(),
+      levelName: () => this.level.name,
+      renameLevel: (name) => {
+        this.renameLevel(name);
+        this.ui.showLevelName(name);
+      },
+      tool: () => (this.handActive ? "hand" : this.eraserActive ? "erase" : "paint"),
+      setTool: (tool) => {
+        if (tool === "erase" && !this.eraserActive) this.toggleEraser();
+        else if (tool === "hand" && !this.handActive) this.toggleHand();
+        else if (tool === "paint") {
+          if (this.eraserActive) this.toggleEraser();
+          if (this.handActive) this.toggleHand();
+        }
+      },
+      area: () => this.currentAreaKey,
+      areasThatExist: () => ({ sub: !!this.level.subArea, up: !!this.level.upArea }),
+      selectArea: (key) => this.switchArea(key),
+      deleteArea: () => this.deleteCurrentArea(),
+      brushes: (tab) => this.ui.brushesForTab(tab),
+      selectedBrushId: () => this.ui.selectedBrushIdForRibbon,
+      selectBrush: (brush, tab) => this.ui.revealBrush(brush, tab),
+      brushIcon: (brush) => {
+        try {
+          const key = this.ui.iconTextureKey(brush);
+          if (!this.textures.exists(key)) return null;
+          const url = this.textures.getBase64(key);
+          return typeof url === "string" && url.startsWith("data:") ? url : null;
+        } catch {
+          return null;
+        }
+      },
+      enemySize: () => this.ui.enemySize,
+      setEnemySize: (size) => this.ui.chooseEnemySize(size),
+      openBackgroundPicker: () => this.ui.openBackgroundPicker(),
+      openMusicPicker: () => this.ui.openMusicPicker(),
+      openHeroPicker: () => this.ui.openHeroPicker(),
+      openSkinPicker: () => this.ui.openSkinPicker(),
+      setSkinAsDefault: () => this.setAsDefaultSkin(),
+      isRoom: () => this.ui.roomMode,
+      setRoom: (isRoom) => this.setRoomMode(isRoom),
+      savingPlace: async () => {
+        if (!features().deviceSaving) return "drive";
+        return (await deviceStore()).durable ? "device" : "visit";
+      },
+    };
+    const ribbon = new EditorRibbon(host, () => {
+      // The canvas's parent just changed height; FIT only re-measures when
+      // asked. Every DOM overlay listens for the RESIZE this emits. The game's
+      // scale manager rather than a guard on this scene's state, because the
+      // last call comes from destroy() during shutdown, and the next scene
+      // needs the full-height canvas back.
+      this.game.scale.refresh();
+    });
+    this.ribbon = ribbon;
+    this.ui.saveStateListener = (state) => ribbon.setSaveState(state);
+    const hide = () => ribbon.setVisible(false);
+    const show = () => ribbon.setVisible(true);
+    this.events.on(Phaser.Scenes.Events.PAUSE, hide);
+    this.events.on(Phaser.Scenes.Events.RESUME, show);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.PAUSE, hide);
+      this.events.off(Phaser.Scenes.Events.RESUME, show);
+      ribbon.destroy();
+      if (this.ribbon === ribbon) this.ribbon = undefined;
+    });
   }
 
   /** A library-backed background/track's real display name lives in

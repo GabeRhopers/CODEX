@@ -525,6 +525,11 @@ export class MenuScene extends Phaser.Scene {
     // gesture has occurred is fine: Phaser's SoundManager queues playback
     // until the browser's autoplay-unlock happens on the first click/tap,
     // same as it would for any other sound.
+    // A build can ship without the track (the tablet preview leaves the
+    // owner's own music off its link, see scripts/build-preview.mjs), and
+    // `sound.add` throws on a key the cache never received. Silence is the
+    // right answer there, not a Menu that fails to open.
+    if (!this.cache.audio.exists("menu-theme")) return;
     this.theme = this.sound.add("menu-theme", { loop: true });
     this.theme.play();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {

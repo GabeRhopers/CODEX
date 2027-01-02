@@ -78,6 +78,15 @@
         height: 100dvh;
         touch-action: pinch-zoom;
       }
+      /* The level editor's HTML ribbon (src/ribbon/, behind the `ribbon`
+         feature switch) sits in normal flow above #app and publishes its own
+         height here, so the canvas gets exactly the space that is left and
+         Phaser's FIT scaling does the rest. Absent, --ribbon-h is 0 and this
+         is the same 100dvh as above. */
+      body.has-ribbon #app {
+        height: calc(100vh - var(--ribbon-h, 0px));
+        height: calc(100dvh - var(--ribbon-h, 0px));
+      }
       canvas {
         image-rendering: pixelated;
         image-rendering: crisp-edges;

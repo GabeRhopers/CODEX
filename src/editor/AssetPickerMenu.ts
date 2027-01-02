@@ -140,6 +140,12 @@ export class AssetPickerMenu {
     this.options.onToggleOpen?.(false);
   }
 
+  /** Opens the dropdown from outside the canvas (the HTML ribbon, see
+   * src/ribbon/), with the same canOpen check a tap on the trigger gets. */
+  show(): void {
+    this.open();
+  }
+
   private open(): void {
     if (this.isOpen) return;
     if (this.options.canOpen && !this.options.canOpen()) return;

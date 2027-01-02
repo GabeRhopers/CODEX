@@ -8,6 +8,8 @@ on:
   push:
     branches:
       - claude/mario-maker-editor-plan-cgyxrl
+      # The ribbon tablet preview's branch, for CI only (deploy stays main).
+      - claude/ribbon-tablet-preview
       - main
   workflow_dispatch:
 

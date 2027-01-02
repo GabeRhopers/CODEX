@@ -10,7 +10,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test",
+    "build:preview": "node scripts/build-preview.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0"

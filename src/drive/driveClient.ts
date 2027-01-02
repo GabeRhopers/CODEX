@@ -1,5 +1,7 @@
 import { APP_FOLDER_NAME, DRIVE_ROOT_FOLDER_ID, LEGACY_APP_FOLDER_NAMES } from "../config/googleDrive";
 import { DriveAuthError } from "./driveErrors";
+import { features } from "../config/features";
+import { deviceStore } from "./device";
 
 const DRIVE_API = "https://www.googleapis.com/drive/v3";
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
@@ -77,6 +79,10 @@ let appFolderPromise: Promise<string> | null = null;
  * page load; re-resolving costs one extra list call at worst, never a
  * correctness problem. */
 export function ensureAppFolder(token: string): Promise<string> {
+  // Device saving (see features.ts and deviceStore.ts): every call below
+  // answers from this browser instead of Drive, so the libraries above need
+  // no branch of their own.
+  if (features().deviceSaving) return deviceStore().then((d) => d.ensureAppFolder());
   if (cachedAppFolderId) return Promise.resolve(cachedAppFolderId);
   if (!appFolderPromise) appFolderPromise = resolveAppFolder(token);
   return appFolderPromise;
@@ -129,6 +135,7 @@ async function resolveAppFolder(token: string): Promise<string> {
 }
 
 export async function findFileByName(token: string, folderId: string, name: string): Promise<DriveFileMeta | null> {
+  if (features().deviceSaving) return (await deviceStore()).findFileByName(folderId, name);
   const q = `name='${escapeForQuery(name)}' and '${folderId}' in parents and trashed=false`;
   const res = await driveFetch(
     token,
@@ -139,6 +146,7 @@ export async function findFileByName(token: string, folderId: string, name: stri
 }
 
 export async function listFiles(token: string, folderId: string): Promise<DriveFileMeta[]> {
+  if (features().deviceSaving) return (await deviceStore()).listFiles(folderId);
   const q = `'${folderId}' in parents and trashed=false`;
   const res = await driveFetch(
     token,
@@ -167,6 +175,7 @@ export async function createFile(
   content: string,
   appProperties: Record<string, string>,
 ): Promise<DriveFileMeta> {
+  if (features().deviceSaving) return (await deviceStore()).createFile(folderId, name, content, appProperties);
   const metadata = { name, parents: [folderId], mimeType: "application/json", appProperties };
   const res = await driveFetch(
     token,
@@ -186,6 +195,7 @@ export async function updateFileContent(
   content: string,
   appProperties: Record<string, string>,
 ): Promise<void> {
+  if (features().deviceSaving) return (await deviceStore()).updateFileContent(fileId, content, appProperties);
   const metadata = { appProperties };
   await driveFetch(token, `${DRIVE_UPLOAD_API}/files/${fileId}?uploadType=multipart`, {
     method: "PATCH",
@@ -195,6 +205,7 @@ export async function updateFileContent(
 }
 
 export async function getFileContent(token: string, fileId: string): Promise<string> {
+  if (features().deviceSaving) return (await deviceStore()).getFileContent(fileId);
   const res = await driveFetch(token, `${DRIVE_API}/files/${fileId}?alt=media`);
   return res.text();
 }
@@ -203,6 +214,7 @@ export async function getFileContent(token: string, fileId: string): Promise<str
  * Trash if a profile's "Delete" click was a mistake, same safety margin
  * Drive's own UI gives you. */
 export async function trashFile(token: string, fileId: string): Promise<void> {
+  if (features().deviceSaving) return (await deviceStore()).trashFile(fileId);
   await driveFetch(token, `${DRIVE_API}/files/${fileId}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
