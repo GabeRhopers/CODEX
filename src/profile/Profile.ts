@@ -20,28 +20,66 @@ export function isProfile(value: string): value is Profile {
   return (PROFILES as readonly string[]).includes(value);
 }
 
+/**
+ * The profile picked during this page load, kept in memory as well as in
+ * localStorage. A page inside a sandboxed frame (the tablet preview on a
+ * claude.ai link) can find localStorage missing or throwing on every call;
+ * without this the picker would throw before drawing, and with it the pick
+ * simply lasts for the visit instead of across visits.
+ */
+let sessionProfile: Profile | null = null;
+
+function storage(): Storage | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function read(key: string): string | null {
+  try {
+    return storage()?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function write(key: string, value: string | null): void {
+  try {
+    const s = storage();
+    if (!s) return;
+    if (value === null) s.removeItem(key);
+    else s.setItem(key, value);
+  } catch {
+    // see sessionProfile
+  }
+}
+
 /** Which of the 3 profiles is active on this device — tiny, so unaffected
  * by the localStorage-quota problem the rest of persistence moved off of. */
 export function loadActiveProfile(): Profile | null {
-  const raw = localStorage.getItem(PROFILE_KEY);
+  const raw = read(PROFILE_KEY);
   if (raw && isProfile(raw)) return raw;
 
-  const legacy = localStorage.getItem(LEGACY_PROFILE_KEY);
+  const legacy = read(LEGACY_PROFILE_KEY);
   if (legacy && isProfile(legacy)) {
-    localStorage.setItem(PROFILE_KEY, legacy);
+    write(PROFILE_KEY, legacy);
     return legacy;
   }
-  return null;
+  return sessionProfile;
 }
 
 export function saveActiveProfile(profile: Profile): void {
-  localStorage.setItem(PROFILE_KEY, profile);
+  sessionProfile = profile;
+  write(PROFILE_KEY, profile);
 }
 
 export function clearActiveProfile(): void {
-  localStorage.removeItem(PROFILE_KEY);
+  sessionProfile = null;
+  write(PROFILE_KEY, null);
   // Also clear the legacy key — otherwise the next loadActiveProfile call
   // would just migrate it right back in, silently undoing this "Switch
   // profile" click.
-  localStorage.removeItem(LEGACY_PROFILE_KEY);
+  write(LEGACY_PROFILE_KEY, null);
 }

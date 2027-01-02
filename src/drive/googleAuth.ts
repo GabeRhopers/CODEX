@@ -1,5 +1,10 @@
 import { DRIVE_SCOPE, GOOGLE_CLIENT_ID } from "../config/googleDrive";
 import { DriveAuthError } from "./driveErrors";
+import { features } from "../config/features";
+
+/** What the device store (see deviceStore.ts) is handed where Drive would get
+ * an access token. It is never sent anywhere. */
+const DEVICE_TOKEN = "device";
 
 /** Minimal shape of what Google Identity Services' token client hands
  * back — not the full GIS type surface, just the fields this file reads.
@@ -146,6 +151,7 @@ function requestToken(interactive: boolean): Promise<string> {
  * lifetime — never implies anything about whether Drive access was ever
  * granted before (see tryReconnectSilently for that). */
 export function isConnected(): boolean {
+  if (features().deviceSaving) return true;
   return tokenState !== null && Date.now() < tokenState.expiresAt;
 }
 
@@ -155,6 +161,7 @@ export function isConnected(): boolean {
  * Drive" again — see ProfileGateScene, the only place that should ever
  * catch this). */
 export async function getAccessToken(): Promise<string> {
+  if (features().deviceSaving) return DEVICE_TOKEN;
   if (tokenState && Date.now() < tokenState.expiresAt) return tokenState.accessToken;
   return requestToken(false);
 }
@@ -162,6 +169,7 @@ export async function getAccessToken(): Promise<string> {
 /** The interactive "Connect Google Drive" button's call — always shows
  * Google's consent UI (unlike getAccessToken's silent renewal attempt). */
 export function connect(): Promise<string> {
+  if (features().deviceSaving) return Promise.resolve(DEVICE_TOKEN);
   return requestToken(true);
 }
 
@@ -170,10 +178,12 @@ export function connect(): Promise<string> {
  * browser already has a live Google session and previously granted this
  * app access, so a returning visitor mostly never sees the button at all. */
 export function tryReconnectSilently(): Promise<string> {
+  if (features().deviceSaving) return Promise.resolve(DEVICE_TOKEN);
   return requestToken(false);
 }
 
 export function disconnect(): void {
+  if (features().deviceSaving) return;
   if (tokenState && window.google?.accounts?.oauth2) {
     window.google.accounts.oauth2.revoke(tokenState.accessToken, () => {});
   }

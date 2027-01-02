@@ -1,0 +1,205 @@
+/*
+ * The level editor's ribbon (see EditorRibbon.ts). Colours come from the
+ * editor's own canvas panels (#16213e header, #1a1a2e panels, #0f3460
+ * buttons) so the ribbon reads as part of the same app, with one green for
+ * Play and one red for an armed destructive command.
+ *
+ * Every tappable control is at least 44px (Apple's minimum), 48px with Touch
+ * spacing on (Android's).
+ */
+.rb {
+  --rb-bar: #10182e;
+  --rb-panel: #16213e;
+  --rb-btn: #1d2a4d;
+  --rb-btn-hover: #26386a;
+  --rb-active: #2f4a8a;
+  --rb-line: #2b3350;
+  --rb-ink: #eef0f8;
+  --rb-muted: #a6a6c8;
+  --rb-accent: #6fa3ff;
+  --rb-play: #2e9e5b;
+  --rb-danger: #d64545;
+  --rb-target: 44px;
+  --rb-gap: 4px;
+  position: relative;
+  z-index: 20;
+  color: var(--rb-ink);
+  font: 14px/1.2 Calibri, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+  background: var(--rb-panel);
+  border-bottom: 1px solid var(--rb-line);
+}
+.rb[hidden] { display: none; }
+.rb.rb-touch { --rb-target: 48px; --rb-gap: 8px; }
+.rb button { font: inherit; color: inherit; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.rb button:focus-visible, .rb input:focus-visible { outline: 2px solid var(--rb-accent); outline-offset: 1px; }
+
+/* Top row: Quick Access Toolbar, tabs, save status */
+.rb-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--rb-bar);
+  padding: 0 8px;
+  min-height: var(--rb-target);
+}
+.rb-qat { display: flex; gap: 2px; flex: none; padding-right: 8px; border-right: 1px solid var(--rb-line); }
+.rb-tabs { display: flex; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; min-width: 0; }
+.rb-tabs::-webkit-scrollbar { display: none; }
+.rb-tab {
+  flex: none;
+  min-height: var(--rb-target);
+  min-width: var(--rb-target);
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--rb-muted);
+  font-size: 15px;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+}
+.rb-tab.is-active { color: var(--rb-ink); border-bottom-color: var(--rb-accent); font-weight: 700; }
+.rb-status { flex: none; font-size: 13px; color: var(--rb-muted); white-space: nowrap; padding-left: 4px; }
+.rb-status[data-state="saved"] { color: #7fd69a; }
+.rb-status[data-state="unsaved"] { color: #ffd166; }
+.rb-status[data-state="error"] { color: #ff7a7a; }
+
+/* Commands */
+.rb-cmd {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: var(--rb-target);
+  min-height: var(--rb-target);
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.rb-cmd:hover:not(:disabled) { background: var(--rb-btn-hover); }
+.rb-cmd.is-active { background: var(--rb-active); border-color: var(--rb-accent); }
+.rb-cmd:disabled { opacity: 0.38; cursor: default; }
+.rb-cmd.rb-play { color: #bff0cf; }
+.rb-cmd.rb-play svg { color: #5fd38d; }
+.rb-cmd.is-armed { background: var(--rb-danger); color: #fff; }
+.rb-qat-cmd { flex-direction: row; padding: 0; width: var(--rb-target); }
+.rb-qat-cmd .rb-label { display: none; }
+.rb-label { font-size: 13px; }
+
+/* The commands area */
+.rb-panel {
+  display: flex;
+  align-items: stretch;
+  column-gap: 6px;
+  padding: 4px 8px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+.rb.rb-collapsed .rb-panel { display: none; }
+.rb-group {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 0 6px;
+  border-right: 1px solid var(--rb-line);
+}
+.rb-group:last-child { border-right: 0; }
+.rb-items { display: flex; align-items: center; gap: var(--rb-gap); flex: 1; }
+.rb-group-label { text-align: center; font-size: 12px; color: var(--rb-muted); padding-top: 2px; }
+
+/* Classic layouts (chosen per group by fitGroups) */
+.rb-classic .rb-group[data-layout="large"] .rb-cmd { min-width: 60px; }
+.rb-classic .rb-group[data-layout="small"] .rb-items { flex-direction: column; flex-wrap: wrap; align-items: flex-start; align-content: flex-start; max-height: calc(var(--rb-target) * 2 + var(--rb-gap)); }
+.rb-classic .rb-group[data-layout="small"] .rb-cmd { flex-direction: row; gap: 6px; justify-content: flex-start; }
+.rb-classic .rb-group[data-layout="icons"] .rb-cmd .rb-label { display: none; }
+
+/* Single line: icons only, no group captions, scrolls sideways if needed */
+.rb-single .rb-group-label { display: none; }
+.rb-single .rb-group { padding: 0 4px; }
+.rb-single .rb-cmd .rb-label { display: none; }
+.rb-single .rb-brush-name { display: none; }
+.rb-single .rb-name span { display: none; }
+
+/* Brush galleries */
+.rb-gallery { display: flex; gap: var(--rb-gap); max-width: min(62vw, 640px); overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.rb-brush {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--rb-target) + 12px);
+  min-height: var(--rb-target);
+  padding: 3px;
+  border: 1px solid var(--rb-line);
+  border-radius: 6px;
+  background: var(--rb-btn);
+  cursor: pointer;
+}
+.rb-brush img { width: 32px; height: 32px; object-fit: contain; image-rendering: pixelated; pointer-events: none; }
+.rb-brush.is-active { border-color: var(--rb-accent); background: var(--rb-active); box-shadow: 0 0 0 1px var(--rb-accent) inset; }
+.rb-brush-name { font-size: 11px; color: var(--rb-muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-empty { font-size: 12px; color: var(--rb-muted); max-width: 200px; white-space: normal; padding: 6px; }
+
+/* Object kind chips */
+.rb-chips { display: grid; grid-template-columns: repeat(3, auto); gap: 4px; }
+.rb-single .rb-chips { display: flex; }
+.rb-chip {
+  min-height: var(--rb-target);
+  min-width: var(--rb-target);
+  padding: 0 10px;
+  border: 1px solid var(--rb-line);
+  border-radius: 999px;
+  background: var(--rb-btn);
+  font-size: 13px;
+  cursor: pointer;
+}
+.rb-chip.is-active { background: var(--rb-active); border-color: var(--rb-accent); }
+
+/* Level name field */
+.rb-name { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--rb-muted); }
+.rb-name input {
+  min-height: var(--rb-target);
+  width: 180px;
+  padding: 0 10px;
+  border: 1px solid var(--rb-line);
+  border-radius: 6px;
+  background: #0f1730;
+  color: var(--rb-ink);
+  font: inherit;
+  font-size: 16px; /* 16px stops iPad Safari zooming the page on focus */
+}
+
+/* Long-press tooltip */
+.rb-tip {
+  position: fixed;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f4f6fc;
+  color: #14182a;
+  font-size: 14px;
+  line-height: 1.35;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+.rb-tip[hidden] { display: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .rb-cmd, .rb-brush, .rb-chip, .rb-tab { transition: background-color 120ms, border-color 120ms; }
+}

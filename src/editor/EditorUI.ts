@@ -288,6 +288,7 @@ export class EditorUI {
   // footer, right-aligned to its own edge (as of 2026-08-17 — it sat in the
   // header just left of Save before that; see FOOTER_SAVE_STATUS_X).
   private saveStatusText: Phaser.GameObjects.Text;
+  private levelNameInput!: LevelNameInput;
   private backgroundPicker!: AssetPickerMenu;
   private musicPicker!: AssetPickerMenu;
   private heroPicker!: AssetPickerMenu;
@@ -372,7 +373,7 @@ export class EditorUI {
       .text(NAME_LABEL_X, HEADER_HEIGHT / 2, "Name:", { fontSize: "12px", color: "#c8c8e0" })
       .setOrigin(0, 0.5)
       .setDepth(CONTENT_DEPTH);
-    new LevelNameInput(
+    this.levelNameInput = new LevelNameInput(
       scene,
       { x: NAME_INPUT_X, y: NAME_INPUT_Y, width: NAME_INPUT_WIDTH, height: NAME_INPUT_HEIGHT },
       initialLevelName,
@@ -1024,6 +1025,88 @@ export class EditorUI {
     this.callbacks.onSelectBrush(brush);
   }
 
+  // --- For the HTML ribbon (src/ribbon/EditorRibbon.ts) ---
+  //
+  // The ribbon is a second way into the same editor, not a second editor: each
+  // of these goes through exactly the path a tap on the canvas control takes,
+  // so the two can never disagree about what is selected.
+
+  /** Told whenever the footer's save indicator changes. */
+  saveStateListener?: (state: SaveState) => void;
+
+  get selectedBrushIdForRibbon(): string {
+    return this.selectedBrushId;
+  }
+
+  /** The brushes a palette tab offers right now, with the same Room filter the
+   * icon grid applies. */
+  brushesForTab(tab: PaletteTab): Brush[] {
+    const offered = this.brushes.filter((brush) => brush.id !== "edge-exit" || this.isRoom);
+    if (tab === MINE_TAB) return offered.filter((brush) => isCustomEntityId(brush.id));
+    return offered.filter((brush) => brush.category === tab);
+  }
+
+  /** Selects a brush and turns the canvas palette to its tab and page, so the
+   * outline on the canvas follows a pick made in the ribbon. */
+  revealBrush(brush: Brush, tab: PaletteTab): void {
+    this.selectCategory(tab);
+    const pages = this.iconPages();
+    const page = pageOfBrush(pages, brush.id);
+    if (page >= 0 && page !== this.iconPage) {
+      this.iconPage = page;
+      this.renderIconGrid();
+    }
+    this.selectBrush(brush);
+  }
+
+  iconTextureKey(brush: Brush): string {
+    return this.textureKeyFor(brush);
+  }
+
+  showLevelName(name: string): void {
+    this.levelNameInput.setValue(name);
+  }
+
+  get enemySize(): EnemySize {
+    return this.currentSize;
+  }
+
+  chooseEnemySize(size: EnemySize): void {
+    this.selectSize(size);
+  }
+
+  get roomMode(): boolean {
+    return this.isRoom;
+  }
+
+  openBackgroundPicker(): void {
+    this.skinPicker.close();
+    this.musicPicker.close();
+    this.heroPicker.close();
+    this.backgroundPicker.show();
+  }
+
+  openMusicPicker(): void {
+    this.skinPicker.close();
+    this.backgroundPicker.close();
+    this.heroPicker.close();
+    this.musicPicker.show();
+  }
+
+  openHeroPicker(): void {
+    this.skinPicker.close();
+    this.backgroundPicker.close();
+    this.musicPicker.close();
+    this.heroPicker.show();
+  }
+
+  openSkinPicker(): void {
+    this.backgroundPicker.close();
+    this.musicPicker.close();
+    this.heroPicker.close();
+    this.skinPicker.show();
+  }
+
   setStatus(message: string): void {
     this.showStatus(message);
     this.scene.time.delayedCall(2500, () => {
@@ -1048,6 +1131,7 @@ export class EditorUI {
   }
 
   setSaveState(state: SaveState): void {
+    this.saveStateListener?.(state);
     const { text, color } = SAVE_STATE_DISPLAY[state];
     this.saveStatusText.setText(text).setColor(color);
   }
